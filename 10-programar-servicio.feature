@@ -1,12 +1,26 @@
-Feature: US10 - Programacion de Servicio desde Alerta Preventiva
+# language: es
+@US10
+Característica: Programación de un servicio desde una alerta preventiva
 
-    Scenario Outline: Como gestor del taller deseo convertir una alerta preventiva en una cita o cita programada para fidelizar al cliente y anticipar fallas.
+  Escenario: Crear una cita vinculada a una alerta
+    Dado que el gestor acordó con el cliente una fecha futura con bahía y técnico disponibles
+    Y que la alerta se encuentra en seguimiento
+    Cuando el gestor reserva esa fecha para el vehículo asociado
+    Entonces el servicio responde con HTTP 201 y devuelve la cita vinculada a la alerta
+    Y la alerta queda atendida con el estado ATTENDED
 
-        Dado que una alerta preventiva se encuentra en estado En Seguimiento
-        Cuando el gestor acuerda con el cliente y agenda el servicio para la fecha "<fecha_cita>"
-        Entonces el sistema crea la cita vinculada a la alerta y cambia su estado a "<estado_alerta>".
+  Escenario: Reintentar una reserva
+    Dado que se creó una cita vinculada a una alerta
+    Cuando el gestor repite la misma reserva
+    Entonces el servicio devuelve el mismo identificador de cita
+    Y la reserva conserva una sola notificación de confirmación en cola
 
-        Examples:
-            | fecha_cita | taller_bahia | estado_alerta            |
-            | 2026-11-02 | Bahia 2      | Atendida con Cita Creada |
-            | 2026-11-05 | Bahia 1      | Atendida con Cita Creada |
+  Escenario: Solicitar una reserva que se solapa con otra
+    Dado que el horario solicitado ya está reservado para uno de los recursos
+    Cuando el gestor intenta reservar el mismo horario desde otra alerta pendiente
+    Entonces el servicio devuelve HTTP 409 y la segunda alerta sigue pendiente
+
+  Escenario: Volver a usar los recursos de una cita cancelada
+    Dado que una cita de servicio tiene asignados una bahía y un técnico
+    Cuando el gestor cancela la cita
+    Entonces la bahía y el técnico quedan disponibles para una nueva reserva
