@@ -1,12 +1,24 @@
-Feature: US08 - Generacion de Alertas Preventivas
+# language: es
+@US08
+Característica: Generación de alertas preventivas
 
-    Scenario Outline: Como gestor del taller deseo que el sistema genere alertas preventivas cuando los parametros se acerquen al limite operativo.
+  Escenario: Generar una alerta a partir de un código de diagnóstico
+    Dado que existe un vehículo registrado en el taller
+    Cuando el procesador consume desde Kafka un evento OBD-II con el código P0300 para ese vehículo
+    Entonces el taller puede consultar una alerta preventiva de código P0300
 
-        Dado que el vehiculo cuenta con lecturas telemetricas de desgaste acumulado
-        Cuando el parametro "<parametro>" alcanza el valor "<valor_medido>" superando el umbral de seguridad
-        Entonces el sistema genera una alerta preventiva de tipo "<tipo_alerta>".
+  Escenario: Recibir nuevamente el mismo evento de diagnóstico
+    Dado que un evento OBD-II ya generó una alerta preventiva para el vehículo
+    Cuando se reenvía el mismo evento con el mismo identificador
+    Entonces el historial de la alerta mantiene una única ocurrencia de ese evento
 
-        Examples:
-            | parametro              | valor_medido | tipo_alerta                       |
-            | Nivel Desgaste Frenos  | 88%          | Alerta Amarilla de Desgaste       |
-            | Temperatura Transmision| 115 C        | Alerta Roja de Sobrecalentamiento |
+  @pendiente_validacion
+  Esquema del escenario: Generar alertas por desgaste y temperatura de transmisión
+    Dado que el vehículo cuenta con lecturas telemétricas de desgaste acumulado
+    Cuando el parámetro "<parametro>" alcanza el valor "<valor_medido>" y supera el umbral de seguridad
+    Entonces el sistema genera una alerta preventiva de tipo "<tipo_alerta>"
+
+    Ejemplos:
+      | parametro               | valor_medido | tipo_alerta                       |
+      | Nivel Desgaste Frenos   | 88 %         | Alerta Amarilla de Desgaste        |
+      | Temperatura Transmisión | 115 °C       | Alerta Roja de Sobrecalentamiento  |
