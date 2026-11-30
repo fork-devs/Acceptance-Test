@@ -12,11 +12,11 @@ Característica: Generación de alertas preventivas
     Cuando se reenvía el mismo evento con el mismo identificador
     Entonces el historial de la alerta mantiene una única ocurrencia de ese evento
 
-  @pendiente_validacion
   Esquema del escenario: Generar alertas por desgaste y temperatura de transmisión
-    Dado que el vehículo cuenta con lecturas telemétricas de desgaste acumulado
-    Cuando el parámetro "<parametro>" alcanza el valor "<valor_medido>" y supera el umbral de seguridad
+    Dado que el vehículo está registrado y tiene una lectura de "<parametro>" justo por debajo de "<valor_medido>"
+    Cuando el parámetro "<parametro>" alcanza "<valor_medido>" a través de Ingesta
     Entonces el sistema genera una alerta preventiva de tipo "<tipo_alerta>"
+    Y la lectura inferior al umbral no figura en esa alerta
 
     Ejemplos:
       | parametro               | valor_medido | tipo_alerta                       |

@@ -6,7 +6,17 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { BeforeAll, Before, Given, When, Then, setDefaultTimeout } = require('@cucumber/cucumber');
 
 const alertPath = '/iot/alerts';
-const dtcCodes = ['P0300', 'P0420', 'P0171', 'P0455', 'P0500', 'P0117', 'P0562', 'P0700', 'P0101', 'P0130'];
+const dtcCodes = ['P0300', 'P0420', 'P0171', 'P0455', 'P0500', 'P0117', 'P0562', 'P0700', 'P0101', 'P0130', 'P0440', 'P0128'];
+const sensors = {
+  'Nivel Desgaste Frenos': {
+    field: 'brake_wear_percent', code: 'ANOMALY_BRAKE_WEAR_WARNING', severity: 'WARNING',
+    label: 'Alerta Amarilla de Desgaste',
+  },
+  'Temperatura Transmisión': {
+    field: 'transmission_temp_c', code: 'ANOMALY_TRANSMISSION_OVERHEAT_CRITICAL', severity: 'CRITICAL',
+    label: 'Alerta Roja de Sobrecalentamiento',
+  },
+};
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let scenarioIndex = 0;
 let environment;
@@ -149,6 +159,72 @@ When('se reenvía el mismo evento con el mismo identificador', function () {
 Then('el historial de la alerta mantiene una única ocurrencia de ese evento', async function () {
   const alert = await alertFor(this.probe, this.alert.id);
   assert.equal(alert.event_history.filter(occurrence => occurrence.telemetry_id === this.event.id).length, 1);
+});
+
+async function ingestReading(field, value, timestamp) {
+  const response = await request('POST', '/iot/telemetry', {
+    body: {
+      vehicle_id: environment.fixture.vehicle, device_id: 'cucumber-preventive-sensor',
+      timestamp, location: { latitude: 0, longitude: 0 },
+      obd: { engine_rpm: 1200, speed_kmh: 15, coolant_temp_c: 90, [field]: value },
+    },
+  });
+  const receipt = await expectStatus(response, 202);
+  assert.equal(receipt.accepted, 1);
+}
+
+Given('que el vehículo está registrado y tiene una lectura de {string} justo por debajo de {string}',
+  async function (parameter, measured) {
+    this.sensor = sensors[parameter];
+    assert(this.sensor, 'Unknown preventive sensor example');
+    this.threshold = Number.parseFloat(measured);
+    assert(Number.isFinite(this.threshold));
+    this.belowAt = new Date(Date.now() - 3000).toISOString();
+    await ingestReading(this.sensor.field, this.threshold - 0.5, this.belowAt);
+  });
+
+When('el parámetro {string} alcanza {string} a través de Ingesta', async function (parameter, measured) {
+  assert.equal(this.sensor, sensors[parameter]);
+  assert.equal(this.threshold, Number.parseFloat(measured));
+  this.thresholdAt = new Date(Date.now() - 1000).toISOString();
+  await ingestReading(this.sensor.field, this.threshold, this.thresholdAt);
+});
+
+Then('el sistema genera una alerta preventiva de tipo {string}', async function (label) {
+  const { code, severity, field } = this.sensor;
+  assert.equal(label, this.sensor.label);
+  const filters = new URLSearchParams({
+    vehicle_id: environment.fixture.vehicle, severity,
+    since: this.belowAt, until: new Date().toISOString(),
+  });
+  const deadline = Date.now() + 30_000;
+  do {
+    const rows = await expectStatus(await request('GET', alertPath + '?' + filters), 200);
+    this.sensorAlert = rows.find(alert => alert.code === code && alert.event_history.some(
+      occurrence => Date.parse(occurrence.detected_at) === Date.parse(this.thresholdAt) &&
+        occurrence.sensor_values[field] === this.threshold,
+    ));
+    if (this.sensorAlert) break;
+    await delay(350);
+  } while (Date.now() < deadline);
+  assert(this.sensorAlert, 'The sensor threshold reading did not produce an alert');
+  assert.equal(this.sensorAlert.severity, severity);
+  assert.equal(this.sensorAlert.vehicle_id, environment.fixture.vehicle);
+
+  filters.set('severity', severity === 'WARNING' ? 'CRITICAL' : 'WARNING');
+  const otherSeverity = await expectStatus(await request('GET', alertPath + '?' + filters), 200);
+  assert(!otherSeverity.some(alert => alert.id === this.sensorAlert.id));
+  filters.set('severity', severity);
+  filters.set('since', this.belowAt);
+  filters.set('until', this.belowAt);
+  const beforeTrigger = await expectStatus(await request('GET', alertPath + '?' + filters), 200);
+  assert(!beforeTrigger.some(alert => alert.id === this.sensorAlert.id));
+});
+
+Then('la lectura inferior al umbral no figura en esa alerta', function () {
+  assert(!this.sensorAlert.event_history.some(
+    occurrence => Date.parse(occurrence.detected_at) === Date.parse(this.belowAt),
+  ));
 });
 
 Given('que una alerta pertenece a un taller distinto del taller autenticado', async function () {
