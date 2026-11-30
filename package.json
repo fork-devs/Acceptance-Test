@@ -1,0 +1,14 @@
+{
+  "name": "driveos-acceptance-test",
+  "private": true,
+  "scripts": {
+    "test": "cucumber-js",
+    "test:dry": "cucumber-js --dry-run"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "13.3.0"
+  },
+  "engines": {
+    "node": "22 || 24 || >=26"
+  }
+}
